@@ -290,8 +290,7 @@ void SyncBlockCache::Init()
     }
     CONTRACTL_END;
 
-    m_pCleanupBlockList = NULL;
-    m_FreeBlockList     = NULL;
+    // m_CleanupBlockList and m_FreeBlockList are trivially constructed (zero-initialized).
 
     // NOTE: CRST_UNSAFE_ANYMODE prevents a GC mode switch when entering this crst.
     // If you remove this flag, we will switch to preemptive mode when entering
@@ -322,11 +321,6 @@ void SyncBlockCache::Destroy()
         MODE_ANY;
     }
     CONTRACTL_END;
-
-    // Clear the list the fast way.
-    m_FreeBlockList = NULL;
-    //<TODO>@todo we can clear this fast too I guess</TODO>
-    m_pCleanupBlockList = NULL;
 
     m_CacheLock.Destroy();
 
@@ -524,8 +518,7 @@ void    SyncBlockCache::InsertCleanupSyncBlock(SyncBlock* psb)
     // we don't need to lock here
     //EnterCacheLock();
 
-    psb->m_pNext = m_pCleanupBlockList;
-    m_pCleanupBlockList = psb;
+    m_CleanupBlockList.InsertHead(psb);
 
     // we don't need a lock here
     //LeaveCacheLock();
@@ -538,14 +531,7 @@ SyncBlock* SyncBlockCache::GetNextCleanupSyncBlock()
     // we don't need a lock here,
     // as this is called only on the finalizer thread currently
 
-    SyncBlock       *psb = NULL;
-    if (m_pCleanupBlockList)
-    {
-        // get the actual sync block pointer
-        psb = m_pCleanupBlockList;
-        m_pCleanupBlockList = m_pCleanupBlockList->m_pNext;
-    }
-    return psb;
+    return m_CleanupBlockList.RemoveHead();
 }
 
 
@@ -567,19 +553,18 @@ SyncBlock *SyncBlockCache::GetNextFreeSyncBlock()
 #endif
 
     SyncBlock       *psb;
-    SyncBlock       *plst = m_FreeBlockList;
+    
 
     m_ActiveCount++;
 
-    if (plst)
+    if (!m_FreeBlockList.IsEmpty())
     {
-        m_FreeBlockList = m_FreeBlockList->m_pNext;
+        
 
         // shouldn't be 0
         m_FreeCount--;
 
-        // get the actual sync block pointer
-        psb = plst;
+        psb = m_FreeBlockList.RemoveHead();
 
         return psb;
     }
@@ -823,8 +808,7 @@ void    SyncBlockCache::DeleteSyncBlockMemory(SyncBlock *psb)
     m_ActiveCount--;
     m_FreeCount++;
 
-    psb->m_pNext = m_FreeBlockList;
-    m_FreeBlockList = psb;
+    m_FreeBlockList.InsertHead(psb);
 
 }
 
@@ -847,8 +831,7 @@ void SyncBlockCache::GCDeleteSyncBlock(SyncBlock *psb)
     m_ActiveCount--;
     m_FreeCount++;
 
-    psb->m_pNext = m_FreeBlockList;
-    m_FreeBlockList = psb;
+    m_FreeBlockList.InsertHead(psb);
 }
 
 void SyncBlockCache::GCWeakPtrScan(HANDLESCANPROC scanProc, uintptr_t lp1, uintptr_t lp2)

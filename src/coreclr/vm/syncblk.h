@@ -424,14 +424,11 @@ class SyncBlock
     PTR_EnCSyncBlockInfo m_pEnCInfo;
 #endif // FEATURE_METADATA_UPDATER
 
-    // When the SyncBlock is released (we recycle them),
-    // the SyncBlockCache maintains a free list of SyncBlocks here.
-    //
-    // We can't afford to use an SList<> here because we only want to burn
-    // space for the minimum, which is the pointer within an SLink.
-    // Next pointer used by SyncBlockCache free and cleanup lists.
+  public:
+    // Next pointer for SList linkage (SyncBlockCache free and cleanup lists).
     PTR_SyncBlock  m_pNext;
 
+  protected:
     // This is the hash code for the object. It can either have been transferred
     // from the header dword, in which case it will be limited to 26 bits, or
     // have been generated right into this member variable here, when it will
@@ -451,6 +448,7 @@ class SyncBlock
 #ifdef FEATURE_METADATA_UPDATER
         , m_pEnCInfo(PTR_NULL)
 #endif // FEATURE_METADATA_UPDATER
+        , m_pNext(PTR_NULL)
         , m_dwHashCode(0)
     {
         LIMITED_METHOD_CONTRACT;
@@ -647,8 +645,8 @@ class SyncBlockCache
 
 
   private:
-    PTR_SyncBlock m_pCleanupBlockList;    // list of sync blocks that need cleanup
-    PTR_SyncBlock m_FreeBlockList;        // list of free sync blocks
+    SList<SyncBlock> m_CleanupBlockList;    // list of sync blocks that need cleanup
+    SList<SyncBlock> m_FreeBlockList;        // list of free sync blocks
     CrstStatic  m_CacheLock;            // cache lock
     DWORD       m_FreeCount;            // count of active sync blocks
     DWORD       m_ActiveCount;          // number active
@@ -773,8 +771,13 @@ template<>
 struct cdac_data<SyncBlockCache>
 {
     static constexpr size_t FreeSyncTableIndex = offsetof(SyncBlockCache, m_FreeSyncTableIndex);
-    static constexpr size_t CleanupBlockList = offsetof(SyncBlockCache, m_pCleanupBlockList);
+    static constexpr size_t CleanupBlockList = offsetof(SyncBlockCache, m_CleanupBlockList) + offsetof(SList<SyncBlock>, m_pHead);
 };
+
+#ifndef DACCESS_COMPILE
+static_assert(std::is_trivially_constructible_v<SList<SyncBlock>>,
+    "SList<SyncBlock> must be trivially constructible for use in global SyncBlockCache");
+#endif
 
 // See code:#SyncBlockOverView for more
 class ObjHeader

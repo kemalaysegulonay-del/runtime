@@ -3849,10 +3849,9 @@ ClrDataAccess::GetSyncBlockCleanupData(CLRDATA_ADDRESS syncBlock, struct DacpSyn
     ZeroMemory (syncBlockCData, sizeof(DacpSyncBlockCleanupData));
     SyncBlock *pBlock = NULL;
 
-    if (syncBlock == (CLRDATA_ADDRESS)NULL && SyncBlockCache::s_pSyncBlockCache->m_pCleanupBlockList)
+    if (syncBlock == (CLRDATA_ADDRESS)NULL && !SyncBlockCache::s_pSyncBlockCache->m_CleanupBlockList.IsEmpty())
     {
-        pBlock = (SyncBlock *) PTR_SyncBlock(
-            PTR_HOST_TO_TADDR(SyncBlockCache::s_pSyncBlockCache->m_pCleanupBlockList));
+        pBlock = SyncBlockCache::s_pSyncBlockCache->m_CleanupBlockList.GetHead();
     }
     else
     {
